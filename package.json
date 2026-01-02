@@ -1,0 +1,20 @@
+{
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "express": "^4.21.2",
+    "md5": "^2.3.0",
+    "nodemailer": "^6.10.0",
+    "sequelize": "^6.37.5",
+    "sqlite3": "^5.1.7"
+  },
+  "name": "joinon",
+  "version": "1.0.0",
+  "description": "backend joinon",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "node --watch backend/index.mjs"
+  },
+  "author": "julian leme",
+  "license": "ISC"
+}
