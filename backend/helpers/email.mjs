@@ -1,25 +1,37 @@
-import nodemailer from 'nodemailer'
+import nodemailer from "nodemailer"
 
 export const emailTransport = nodemailer.createTransport({
-    host:"sandbox.smtp.mailtrap.io",
-    port:465,
-    secure:false,
-    auth:{
-        user:"cc326ed1655937",
-        pass:"7a0218fefa2ce5"
+    host: "sandbox.smtp.mailtrap.io",
+    port: 587,
+    secure: false,
+    auth: {
+        user: "cc326ed1655937",
+        pass: "7a0218fefa2ce5"
     }
 })
 
-export const createValidationEmail = (from,to,subject,token)=>{
+export const createValidationEmail = (from, to, subject, token) => ({
+    from,
+    to,
+    subject,
+    html: `
+        <h2>Bienvenido a JoinOn</h2>
+        <p>Haz clic para activar tu cuenta:</p>
+        <a href="http://localhost:8000/auth/validar-cuenta/${token}">
+            Activar cuenta
+        </a>
+    `
+})
 
-    return {
-        from:from,
-        to:to,
-        subject:subject,
-        html:`<div>
-             <h1>Bienvenido a JoinOn</h1>
-             <p>Para habilitar la cuenta abre el siguiente enlace <a href="http://localhost:8000/habilitar/${token}">Link</a></p>
-        </div>`
-    }   
-}
-       
+export const createRecoveryEmail = (from, to, subject, token) => ({
+    from,
+    to,
+    subject,
+    html: `
+        <h2>Recuperar contraseña</h2>
+        <p>Haz clic para cambiar tu contraseña:</p>
+        <a href="http://localhost:8000/auth/restablecer-password/${token}">
+            Recuperar contraseña
+        </a>
+    `
+})

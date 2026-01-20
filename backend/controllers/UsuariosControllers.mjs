@@ -1,180 +1,206 @@
-import { Usuario } from "./../config/db.mjs"
-import bc from 'bcrypt'
+import { Usuario } from "../config/db.mjs"
+import bcrypt from "bcrypt"
 import md5 from "md5"
-import { emailTransport,createValidationEmail } from "../helpers/email.mjs"
-export const crearUsuario = async(req,res)=>{
-    
-    const {nombre,apellido,email,password,repassword} = req.body
+import {
+    emailTransport,
+    createValidationEmail,
+    createRecoveryEmail
+} from "../helpers/email.mjs"
 
-    if([nombre,apellido,email,password,repassword].includes("")){
-        res.status(209)
-        return res.json({
-            error:true,
-            message:"Hay campos sin completar"
-        })
-    }
+/* ============================
+   CREAR USUARIO
+============================ */
+export const crearUsuario = async (req, res) => {
+    try {
+        const { nombre, apellido, email, password, repassword } = req.body
 
-    if(!nombre || !apellido || !email || !password || !repassword){
-        res.status(409)
-        return res.json({
-            error:true,
-            message:"Datos indefinidos"
-        })
-    }
+        if (!nombre || !apellido || !email || !password || !repassword) {
+            return res.status(400).json({ error: true, message: "Datos incompletos" })
+        }
 
-if(password !== repassword){
-    res.status(409)
-    res.json({
-        error:true,
-        message:'Las contraseñas no coinciden'
-    })
-}
+        if (password !== repassword) {
+            return res.status(400).json({ error: true, message: "Las contraseñas no coinciden" })
+        }
 
-    try{
-        //hash password
-        const salt = await bc.genSalt(10)
-        const passwordHashed = await bc.hash(password, salt)
+        const existe = await Usuario.findOne({ where: { email } })
+        if (existe) {
+            return res.status(409).json({ error: true, message: "Email ya registrado" })
+        }
 
-        //generar token md5
-
-        const token = md5(email + passwordHashed)
-
-        await emailTransport.sendMail(createValidationEmail('correo@habilitaciones.com',email,'habilitar Cuenta ',token))
+        const hash = await bcrypt.hash(password, 10)
+        const token = md5(email + Date.now())
 
         await Usuario.create({
-          nombre,
-          apellido,
-          email,
-          password: passwordHashed,
-          token: token
-        })
-       
-       return res.json({
-            error:false,
-            message:'Cuenta creada,se ha enviado un email al su correo'
+            nombre,
+            apellido,
+            email,
+            password: hash,
+            token,
+            status: 0
         })
 
-    }catch (e){
-        res.status(409)
-        res.json({
-            error:true,
-            message:'El email ya esta en uso'
+        await emailTransport.sendMail(
+            createValidationEmail(
+                "no-reply@joinon.com",
+                email,
+                "Activar cuenta",
+                token
+            )
+        )
+
+        res.json({ error: false, message: "Cuenta creada, revisa tu email" })
+
+    } catch (error) {
+        res.status(500).json({ error: true, message: "Error del servidor" })
+       }
+}
+
+/* ============================
+   VALIDAR CUENTA
+============================ */
+export const habilitarUsuario = async (req, res) => {
+    try {
+        const { token } = req.params
+
+        const usuario = await Usuario.findOne({ where: { token } })
+        if (!usuario)
+            return res.status(404).json({ error: true, message: "Token inválido" })
+
+        await Usuario.update(
+            { status: 1, token: null },
+            { where: { token } }
+        )
+
+        res.json({ error: false, message: "Cuenta activada correctamente" })
+
+    } catch {
+        res.status(500).json({ error: true, message: "Error del servidor" })
+    }
+}
+
+/* ============================
+   LOGIN
+============================ */
+export const iniciarSesion = async (req, res) => {
+    try {
+        const { email, password } = req.body
+
+        const usuario = await Usuario.findOne({ where: { email } })
+        if (!usuario)
+            return res.status(404).json({ error: true, message: "Usuario no encontrado" })
+
+        if (!usuario.status)
+            return res.status(403).json({ error: true, message: "Cuenta no activada" })
+
+        const ok = await bcrypt.compare(password, usuario.password)
+        if (!ok)
+            return res.status(403).json({ error: true, message: "Contraseña incorrecta" })
+
+        res.json(usuario)
+
+    } catch {
+        res.status(500).json({ error: true, message: "Error del servidor" })
+    }
+}
+
+/* ============================
+   RECUPERAR PASSWORD
+============================ */
+export const recuperarPassword = async (req, res) => {
+    try {
+        const { email } = req.body
+
+        const usuario = await Usuario.findOne({ where: { email } })
+        if (!usuario)
+            return res.status(404).json({ error: true, message: "Email no registrado" })
+
+        const token = md5(email + Date.now())
+
+        await Usuario.update({ token }, { where: { email } })
+
+        await emailTransport.sendMail(
+            createRecoveryEmail(
+                "no-reply@joinon.com",
+                email,
+                "Recuperar contraseña",
+                token
+            )
+        )
+
+        res.json({ error: false, message: "Email enviado" })
+
+    } catch {
+        res.status(500).json({ error: true, message: "Error del servidor" })
+    }
+}
+
+/* ============================
+   CAMBIAR PASSWORD
+============================ */
+export const cambiarPassword = async (req, res) => {
+    try {
+        const { token } = req.params
+        const { password } = req.body
+
+        const usuario = await Usuario.findOne({ where: { token } })
+        if (!usuario)
+            return res.status(404).json({ error: true, message: "Token inválido" })
+
+        const hash = await bcrypt.hash(password, 10)
+
+        await Usuario.update(
+            { password: hash, token: null },
+            { where: { token } }
+        )
+
+        res.json({ error: false, message: "Contraseña actualizada" })
+
+    } catch {
+        res.status(500).json({ error: true, message: "Error del servidor" })
+    }
+}
+
+/* ============================
+   LISTAR USUARIOS
+============================ */
+export const obtenerUsuarios = async (req, res) => {
+    try {
+        const usuarios = await Usuario.findAll()
+        res.json(usuarios)
+    } catch {
+        res.status(500).json({ error: true, message: "Error al obtener usuarios" })
+    }
+}
+
+/* ============================
+   DESACTIVAR CUENTA
+============================ */
+export const desactivarCuenta = async (req, res) => {
+    try {
+        const { id } = req.params
+
+        const usuario = await Usuario.findByPk(id)
+        if (!usuario) {
+            return res.status(404).json({
+                error: true,
+                message: "Usuario no encontrado"
             })
-    }
-
-}
-
-export const iniciarSesion = async(req,res)=>{
-    
-    const {email,password} =req.body
-
-    try{
-
-        if(!email || !password){
-            res.status(403)
-            return res.json({
-                error:true,
-                message:"Hay campos sin completar"
-            })
         }
- 
-       const usuario= await Usuario.findOne({
-        where:{
-            email:email
-        }
-       })
-       if(!usuario){
-        res.status(404)
-        return res.json({
-            error:true,
-            message:"Usuario incorrecto"
-        })
-       }
 
-       if(!usuario.status){
-        res.status(403)
-        return res.json({
-            error:true,
-            message:"Esta cuenta no esta habilitada"
-        })
-       }
+        await Usuario.update(
+            { status: 0 },
+            { where: { id } }
+        )
 
-       const checkPass = await bc.compare(password,usuario.password)
-
-       if(!checkPass){
-        res.status(403)
-        return res.json({
-            error:true,
-            message:"usuario incorrecto"
-        })
-       }
-     return res.json(usuario)
-
-    }catch{
-        res.status(500)
         res.json({
-            error:false,
-            message:"Hubo un error en el servidor"
+            error: false,
+            message: "Cuenta desactivada correctamente"
+        })
+
+    } catch (error) {
+        res.status(500).json({
+            error: true,
+            message: "Error del servidor"
         })
     }
-
-
-
-    res.json({email, password})
-}
-
-export const obtenerUsuarios=async (req,res)=>{
-
-    const usuarios = await Usuario.findAll()
-    console.log(usuarios)
-
-
-    res.json(usuarios)
-
-}
-
-export const habilitarUsuario=async (req,res)=>{
-    
-const {params}= req
-const {token} = params
-
-try{
- const usuario = await Usuario.findOne({
-    where:{
-          token
- }
-})
-if (!usuario){
-    res.status(404)
-    return res.json({
-        error:true,
-        message:"Usuario no encontrado"
-    })
-}
- await Usuario.update(
-    {
-        ...usuario,
-        token:null,
-        status:1
-    },
-    {
-        where:{
-            token:token
-        }
-    }
-)
-return res.json({
-    error:false,
-    message:'Cuenta activada'
-})
-
-}catch{
-    res.status(500)
-    res.json({
-        error:true,
-        message:"Hubo un error en el servidor"
-    })
-}
-
-
 }

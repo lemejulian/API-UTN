@@ -1,21 +1,44 @@
-import express from 'express'
-import {crearUsuario,iniciarSesion,obtenerUsuarios,habilitarUsuario } from "./controllers/UsuariosControllers.mjs"
-import { Usuario } from './config/db.mjs'
+import express from "express"
+import {
+  crearUsuario,
+  iniciarSesion,
+  habilitarUsuario,
+  obtenerUsuarios,
+  recuperarPassword,
+  cambiarPassword,
+  desactivarCuenta
+} from "./controllers/UsuariosControllers.mjs"
 
 const app = express()
 
-app.use(express.json())//lea los json
+// Middleware
+app.use(express.json())
 
-app.post("/crear_cuenta", crearUsuario)
-app.post('/iniciar_sesion', iniciarSesion)
-app.get("/habilitar/:token",habilitarUsuario)
+// Crear cuenta
+app.post("/auth/crear-cuenta", crearUsuario)
 
+// Login
+app.post("/auth/login", iniciarSesion)
 
-app.get("/",obtenerUsuarios)
+// Validar cuenta
+app.get("/auth/validar-cuenta/:token", habilitarUsuario)
 
+// Recuperar password
+app.post("/auth/recuperar-password", recuperarPassword)
 
+// Restablecer password
+app.put("/auth/restablecer-password/:token", cambiarPassword)
 
-app.listen(8000,function(){
+// Desactivar cuenta
+app.put("/auth/desactivar-cuenta/:id", desactivarCuenta)
 
-console.log("servidor iniciado")
+/* ===================== USUARIOS ===================== */
+
+// Listar usuarios
+app.get("/usuarios", obtenerUsuarios)
+
+/* ===================== SERVER ===================== */
+
+app.listen(8000, () => {
+  console.log("Servidor corriendo en http://localhost:8000")
 })
